@@ -1,18 +1,20 @@
-# Publishes the app to wcc.joshmleslie.com on every push to main. GitHub Pages
-# serves the gh-pages branch; its CNAME file sets the custom domain, and
-# Cloudflare only routes the subdomain here.
+# Builds every PR as a check; a push to main also publishes to the gh-pages
+# branch, which GitHub Pages serves. The app's address is
+# www.joshmleslie.com/apps/wcc/ (a Cloudflare Worker in front of Pages), which
+# is why angular.json's baseHref is that path. wcc.joshmleslie.com redirects there.
 name: Deploy
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,15 +29,15 @@ jobs:
           node-version: 18
           cache: npm
       - run: npm ci
-      # Built for the domain's root; index.html's <base href="/"> stays as is.
       - run: npx ng build
       # Any unknown path loads the app rather than GitHub's 404 page.
       - run: cp dist/wcc/index.html dist/wcc/404.html
       - name: Publish dist to gh-pages
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          npx --yes gh-pages@6 -d dist/wcc --nojekyll --cname wcc.joshmleslie.com
+          npx --yes gh-pages@6 -d dist/wcc --nojekyll
